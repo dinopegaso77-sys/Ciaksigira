@@ -14,10 +14,12 @@ const ELEM_TYPES = {
   simbolo: { icon: '✳️', tab: 'Simboli', title: 'Nuovo simbolo o logo', name: 'Es. Logo Ciak',
     ph: 'Es. ciak cinematografico stilizzato con una stella, oro su nero, stile minimal',
     intro: 'Simboli e loghi tuoi per banner, magliette e pubblicità. Crea segni originali: i modelli rifiutano o storpiano i marchi famosi.' },
+  gruppo: { icon: '👥', tab: 'Gruppi',
+    intro: 'Coppie e gruppi del tuo Cast, con le altezze vere. Quando queste persone sono in scena insieme, il Regista usa la loro foto di gruppo per tenere giuste altezze e proporzioni. Puoi usarle anche in Crea e in 🎨 Componi.' },
   composizione: { icon: '🖼', tab: 'Composizioni',
     intro: 'Le immagini create con 🎨 Componi: personaggi vestiti come vuoi, coppie e gruppi, banner, loghi. Una copia resta anche nell\'archivio R2.' }
 };
-const CAST_TABS = [['personaggi', '👤', 'Personaggi'], ...Object.entries(ELEM_TYPES).map(([k, t]) => [k, t.icon, t.tab])];
+const CAST_TABS = [['personaggi', '👤', 'Personaggi'], ['gruppo', '👥', 'Gruppi'], ...Object.entries(ELEM_TYPES).filter(([k]) => k !== 'gruppo').map(([k, t]) => [k, t.icon, t.tab])];
 const ELEM_PROMPT = {
   oggetto: en => `Professional catalogue photograph of ${en}. One single item, fully visible and centred, plain light-grey seamless studio background, soft even light, sharp focus, true colours and materials, photorealistic. No people, no mannequin, no hands, no text, no watermark.`,
   sfondo: en => `Cinematic establishing photograph of ${en}. Empty location with no people and no animals, natural light coherent with the place and the time of day, realistic materials and depth, 35mm film look, photorealistic, no text, no watermark.`,
@@ -53,7 +55,8 @@ function elemRefText(e, n) {
     oggetto: `Image ${n} shows "${e.name}"${d ? ` (${d})` : ''}, an object or piece of clothing: reproduce it exactly, same design, shape, colours, materials and details.`,
     sfondo: `Image ${n} shows the location "${e.name}": use it as the setting, same architecture, colours and atmosphere, framed as the scene requires.`,
     simbolo: `Image ${n} shows the symbol/logo "${e.name}": reproduce it exactly, same shapes, colours and lettering, wherever it appears.`,
-    composizione: `Image ${n} is a reference picture ("${e.name}"): keep the people, clothes and objects it shows exactly the same.`
+    composizione: `Image ${n} is a reference picture ("${e.name}"): keep the people, clothes and objects it shows exactly the same.`,
+    gruppo: `Image ${n} shows ${groupNames(e)} together ("${e.name}"): use it for their correct relative heights, body proportions and faces; it is a reference, not the scene.`
   })[e.type] || '';
 }
 async function saveElem(e) {
@@ -84,10 +87,10 @@ function renderElems() {
   $('#elems').innerHTML = list.length ? list.map(e => `<button class="ch t-${e.type}" data-es="${e.id}"><img src="${e.img}" alt="" loading="lazy">
       <span class="ch-b">${e.ai ? '<i>AI</i>' : ''}${e.key ? '<i>☁︎</i>' : ''}</span>
       <div class="info"><b>${esc(e.name)}</b><small>${esc(e.desc || '')}</small></div></button>`).join('')
-    : `<div class="empty">${castTab === 'composizione' ? 'Nessuna composizione.<br>Tocca "🎨 Componi" per mescolare personaggi, oggetti, sfondi e simboli.' : `Nessun ${ELEM_TYPES[castTab].tab.toLowerCase().replace(/i$/, 'o')}.<br>Tocca "+ Nuovo": lo crei con l'AI da una descrizione o carichi una foto.`}</div>`;
+    : `<div class="empty">${castTab === 'gruppo' ? 'Nessuna coppia o gruppo.<br>Tocca "+ Nuovo": scegli i personaggi e le loro altezze, l\'AI crea la foto di riferimento insieme.' : castTab === 'composizione' ? 'Nessuna composizione.<br>Tocca "🎨 Componi" per mescolare personaggi, oggetti, sfondi e simboli.' : `Nessun ${ELEM_TYPES[castTab].tab.toLowerCase().replace(/i$/, 'o')}.<br>Tocca "+ Nuovo": lo crei con l'AI da una descrizione o carichi una foto.`}</div>`;
   $$('#elems [data-es]').forEach(b => b.onclick = () => openElemSheet(b.dataset.es));
 }
-$('#castNew').onclick = () => castTab === 'personaggi' ? openM('mChar') : castTab === 'composizione' ? openComp() : openElemNew(castTab);
+$('#castNew').onclick = () => castTab === 'personaggi' ? openM('mChar') : castTab === 'gruppo' ? openGroupNew() : castTab === 'composizione' ? openComp() : openElemNew(castTab);
 $('#compOpen').onclick = () => openComp();
 
 /* =================== nuovo elemento =================== */
@@ -178,7 +181,7 @@ $('#esEdit').onclick = async () => {
   const b = $('#esEdit'); b.disabled = true; $('#esBusy').classList.remove('hidden');
   try {
     const keep = e.type === 'composizione' ? 'Keep every person\'s face, identity, hair, body and clothes exactly the same, and everything else unchanged.' : 'Keep everything else exactly the same.';
-    const url = await rpJob('qwen-image-edit', { prompt: (await toEnglishKeep(t)) + ' ' + keep + ' Photorealistic where the image is a photo, correct anatomy, no extra limbs.', image: await elemModelUrl(e), negative_prompt: 'extra people, extra hands, deformed, blurry, changed face', seed: -1, output_format: 'jpeg', enable_safety_checker: true });
+    const url = await qwenEdit((await toEnglishKeep(t)) + ' ' + keep + ' Photorealistic where the image is a photo, correct anatomy, no extra limbs.', await elemModelUrl(e), 'extra people, extra hands, deformed, blurry, changed face');
     const s = await storeImage(url, e.type, e.name + '-modifica', e.type === 'composizione' ? 1600 : 1280);
     e.hist = [...(e.hist || []), { img: e.img, key: e.key }].slice(-5);
     e.img = s.img; e.key = s.key; await saveElem(e);
@@ -232,9 +235,10 @@ const COMP_STYLE = {
   logo: 'Original logo / symbol design: clean flat vector style, bold simple shapes, plain background, high contrast, crisp edges, no mockup, no photo.'
 };
 const COMP_RATIOS = [['1:1', '1:1'], ['4:5', '4:5 post'], ['3:2', '3:2 foto'], ['16:9', '16:9 banner'], ['9:16', '9:16 storia']];
-const COMP_ENG = { fedele: { label: 'Fedele · Nano Banana 2', ep: 'google-nano-banana-2-edit' }, eco: { label: 'Economico · Seedream', ep: 'seedream-v4-edit' } };
+const COMP_ENG = { pro: { label: 'Massima fedeltà · Nano Banana Pro', ep: 'nano-banana-pro-edit' }, fedele: { label: 'Fedele · Nano Banana 2', ep: 'google-nano-banana-2-edit' }, eco: { label: 'Economico · Seedream', ep: 'seedream-v4-edit' } };
+const engPrice = k => k === 'eco' ? 0.03 : k === 'pro' ? (CP.hd ? 0.24 : 0.14) : (CP.hd ? 0.13 : 0.0875);
 const COMP_MAX = 6;
-const CP = { mode: 'foto', sel: [], desc: '', text: '', fix: '', ratio: '3:2', eng: 'fedele', hd: false, pick: null, busy: false, result: null };
+const CP = { mode: 'foto', sel: [], desc: '', text: '', fix: '', ratio: '3:2', eng: 'pro', hd: false, pick: null, busy: false, result: null };
 
 function compItems() {
   return CP.sel.map(s => {
@@ -244,7 +248,7 @@ function compItems() {
 }
 function compPrice() {
   if (!compItems().length) return 0.02;
-  return CP.eng === 'eco' ? 0.03 : CP.hd ? 0.13 : 0.0875;
+  return engPrice(CP.eng);
 }
 function openComp(opts = {}) {
   if (opts.add && !CP.sel.some(x => x.k === opts.add.k && x.id === opts.add.id)) {
@@ -284,9 +288,9 @@ function renderComp() {
       ${hasText ? `<label>Testo da scrivere, esatto (facoltativo)<input id="cpText" type="text" value="${esc(CP.text)}" placeholder="${CP.mode === 'banner' ? 'Es. SALDI DI FINE ESTATE −30%' : 'Es. CIAK SI GIRA'}"></label>` : ''}</div>
     <div class="cp-step"><b>4 · Formato e qualità</b>
       <div class="chipset">${COMP_RATIOS.map(([v, t]) => `<button class="chip ${CP.ratio === v ? 'on' : ''}" data-cr="${v}">${t}</button>`).join('')}</div>
-      ${items.length ? `<div class="chipset">${Object.entries(COMP_ENG).map(([k, e]) => `<button class="chip ${CP.eng === k ? 'on' : ''}" data-ce="${k}">${e.label} · ${money(k === 'eco' ? 0.03 : CP.hd ? 0.13 : 0.0875)}</button>`).join('')}</div>
-        ${CP.eng === 'fedele' ? `<label class="check"><input type="checkbox" id="cpHd" ${CP.hd ? 'checked' : ''}> Alta definizione 2K, per stampa e banner grandi (≈ 0,13 $)</label>` : ''}
-        <small class="muted">${CP.eng === 'fedele' ? 'Volti e scritte più fedeli.' : 'Costa meno; volti e scritte un po\' meno precisi.'}</small>` : ''}</div>
+      ${items.length ? `<div class="chipset">${Object.entries(COMP_ENG).map(([k, e]) => `<button class="chip ${CP.eng === k ? 'on' : ''}" data-ce="${k}">${e.label} · ${money(engPrice(k))}</button>`).join('')}</div>
+        ${CP.eng !== 'eco' ? `<label class="check"><input type="checkbox" id="cpHd" ${CP.hd ? 'checked' : ''}> Alta definizione (${CP.eng === 'pro' ? '4K ≈ 0,24 $' : '2K ≈ 0,13 $'}), per stampa e banner grandi</label>` : ''}
+        <small class="muted">${CP.eng === 'pro' ? 'Il più fedele a volti e corpi: per ogni personaggio usa due pose e il look attivo.' : CP.eng === 'fedele' ? 'Volti e scritte fedeli.' : 'Costa meno; volti e scritte un po\' meno precisi.'}</small>` : ''}</div>
     <div class="cp-go"><div class="cost"><span>Costo stimato</span><b>${money(compPrice())}</b></div>
       <button class="btn primary big" id="cpGo" ${CP.busy ? 'disabled' : ''}>${CP.busy ? '🎨 RunPod crea…' : r ? '↻ Crea di nuovo' : '🎨 Crea l\'immagine'}</button></div>
     ${r ? `<div class="cp-res" id="cpRes"><div class="pe-wrap"><img src="${r.img}" alt="">${CP.busy ? '<div class="pe-busy"><span>RunPod crea…</span></div>' : ''}</div>
@@ -304,6 +308,7 @@ function renderComp() {
   });
   $$('#cpBody [data-pnew]').forEach(b => b.onclick = () => {
     if (b.dataset.pnew === 'personaggi') return openM('mChar');
+    if (b.dataset.pnew === 'gruppo') return openGroupNew();
     openElemNew(b.dataset.pnew, { onSaved: e => { if (CP.sel.length < COMP_MAX) CP.sel.push({ k: 'e', id: e.id }); renderComp(); } });
   });
   const pd = $('#cpPickDone'); if (pd) pd.onclick = () => { CP.pick = null; renderComp(); };
@@ -319,32 +324,34 @@ function renderComp() {
   if (r) elemDownloadUrl(r).then(u => { const a = $('#cpDl'); if (a) a.href = u; });
 }
 
-/* immagine di ogni elemento per il modello: master del personaggio se bloccato; per la prova costume la figura intera */
-async function compImgUrl(it) {
-  if (it.k === 'e') return await elemModelUrl(it.obj);
-  const c = it.obj;
-  if (c.master) { if (c.master.key && r2On()) { try { return await libUrl(c.master.key); } catch (e) { } } return r2On() ? await toModelUrl(c.master.img, 'master-' + c.id) : c.master.img; }
-  const ph = charPhotos(c), p = (CP.mode === 'costume' && ph.find(x => x.kind === 'figura')) || ph[0];
-  if (p.key && r2On()) { try { return await libUrl(p.key); } catch (e) { } }
-  return r2On() ? await toModelUrl(p.img, 'cast-' + c.id + '-' + p.id) : p.img;
+/* immagini di ogni elemento per il modello. Personaggi: master (se c'è) e le pose più adatte (due con i motori fedeli),
+   più il look attivo; nella prova costume niente look (i vestiti li dà l'oggetto) e la figura intera. */
+async function compPack(it) {
+  if (it.k === 'e') return { urls: [await elemModelUrl(it.obj)], text: n => elemRefText(it.obj, n[0]) };
+  const c = it.obj, L = CP.mode === 'costume' ? null : activeLook(c), many = CP.eng !== 'eco' ? 2 : 1;
+  const ph = [];
+  if (c.master) ph.push({ id: 'master-' + c.master.t, img: c.master.img, key: c.master.key, kind: 'master' });
+  ph.push(...posePick(c, CP.mode === 'costume' ? 'full body' : CP.desc, many));
+  const urls = []; for (const p of ph.slice(0, many)) urls.push(await photoModelUrl(c, p));
+  if (L) urls.push(await lookModelUrl(c, L));
+  return { urls, text: n => {
+    const idn = L ? n.slice(0, -1) : n;
+    return `Image${idn.length > 1 ? 's' : ''} ${idn.join(' and ')} show the IDENTITY of ${c.name}, a real person (${charPromptText(c, L ? L.id : null) || 'as in the photos'})${c.master ? ` (image ${idn[0]} is a reference sheet with several views: draw ${c.name} only ONCE)` : ''}.${L ? lookLockText(c, L.id, n[n.length - 1]) : ''}`;
+  } };
 }
-function compRefLine(it, n) {
-  if (it.k === 'e') return elemRefText(it.obj, n);
-  const c = it.obj;
-  return c.master ? `Image ${n} is the locked reference sheet of ${c.name}${charLookEn(c) ? ` (${charLookEn(c)})` : ''}: the same person shown in three views, draw ${c.name} only ONCE.`
-    : `Image ${n} shows ${c.name}, a real person${charLookEn(c) ? ` (${charLookEn(c)})` : ''}.`;
-}
-function compPrompt(items, descEn, base) {
-  const off = base ? 1 : 0;
-  const refs = items.map((it, k) => compRefLine(it, k + 1 + off)).join(' ');
+function compPrompt(items, packs, descEn, base) {
+  let k = base ? 1 : 0;
+  const refs = packs.map(pk => pk.text(pk.urls.map(() => ++k))).join(' ');
   const people = items.filter(i => i.k === 'c');
   const hasSym = items.some(i => i.k === 'e' && i.obj.type === 'simbolo');
   const txt = CP.text.trim();
-  const ident = people.length ? `Keep each person EXACTLY as in their reference: same face and facial features, same hair colour, length and hairstyle, same age and body proportions; each person appears only once. Nobody else in the image unless the scene asks for it.` : '';
+  const heights = people.filter(i => i.obj.height).map(i => `${i.obj.name} ${i.obj.height} cm`);
+  const ident = people.length ? `Keep each person EXACTLY as in their identity references: same face and facial features, same age, same body height, build and proportions; each person appears only once.${heights.length > 1 ? ` Real heights: ${heights.join(', ')}: keep this height difference.` : ''} Nobody else in the image unless the scene asks for it.` : '';
   const textRule = txt ? `The only text in the image is "${txt}", spelled exactly letter by letter, large and perfectly legible${CP.mode === 'banner' ? ', placed in the clear space' : ''}.`
     : hasSym ? 'No other text, no watermark.' : 'No text, no watermark, no logos.';
   return `${refs ? 'REFERENCES: ' + refs + ' ' : ''}${ident} SCENE: ${descEn}. ${COMP_STYLE[CP.mode]} ${textRule} ${RATIO_DESC[CP.ratio] || ''}.`.replace(/\s+/g, ' ').trim();
 }
+const compRefLine = (it, n) => it.k === 'e' ? elemRefText(it.obj, n) : `Image ${n} shows ${it.obj.name} (${charPromptText(it.obj)}).`;
 async function compGenerate(fix) {
   compRead();
   if (CP.busy) return;
@@ -357,20 +364,22 @@ async function compGenerate(fix) {
   CP.busy = true; renderComp();
   try {
     const descEn = await toEnglishKeep(CP.desc);
-    const imgs = []; for (const it of items) imgs.push(await compImgUrl(it));
+    const packs = []; for (const it of items) packs.push(await compPack(it));
+    const imgs = packs.flatMap(pk => pk.urls);
+    const ep = COMP_ENG[CP.eng].ep, res = CP.hd ? (CP.eng === 'pro' ? '4k' : '2k') : '1k';
     let url, prompt;
     if (fix) {
       const fixEn = await toEnglishKeep(CP.fix);
       const base = await elemModelUrl(CP.result);
-      prompt = `Edit image 1, the current picture: ${fixEn}. Keep everything else exactly the same: same people, faces, hair, clothes, objects, background, framing and text.` + (items.length ? ' ' + compPrompt(items, descEn, true).replace(/SCENE:.*$/, '') : '');
-      if (!items.length) url = await rpJob('qwen-image-edit', { prompt, image: base, negative_prompt: 'deformed, blurry, extra limbs', seed: -1, output_format: 'jpeg', enable_safety_checker: true });
+      prompt = `Edit image 1, the current picture: ${fixEn}. Keep everything else exactly the same: same people, faces, bodies, hair, clothes, objects, background, framing and text.` + (items.length ? ' ' + compPrompt(items, packs, descEn, true).replace(/SCENE:.*$/, '') : '');
+      if (!items.length) url = await qwenEdit(prompt, base, 'deformed, blurry, extra limbs');
       else if (CP.eng === 'eco') url = await rpJob('seedream-v4-edit', { prompt, images: [base, ...imgs], size: sizeFor(CP.ratio), enable_safety_checker: true });
-      else url = await rpJob('google-nano-banana-2-edit', { prompt, images: [base, ...imgs], resolution: CP.hd ? '2k' : '1k', aspect_ratio: CP.ratio, output_format: 'jpeg' });
+      else url = await rpJob(ep, { prompt, images: [base, ...imgs].slice(0, 14), resolution: res, aspect_ratio: CP.ratio, output_format: 'jpeg' });
     } else {
-      prompt = compPrompt(items, descEn, false);
+      prompt = compPrompt(items, packs, descEn, false);
       if (!items.length) url = await rpJob('qwen-image-t2i', { prompt, negative_prompt: 'deformed, extra limbs, extra fingers, misspelled text, watermark, blurry', size: sizeFor(CP.ratio), seed: -1, enable_safety_checker: true });
       else if (CP.eng === 'eco') url = await rpJob('seedream-v4-edit', { prompt, images: imgs, size: sizeFor(CP.ratio), enable_safety_checker: true });
-      else url = await rpJob('google-nano-banana-2-edit', { prompt, images: imgs, resolution: CP.hd ? '2k' : '1k', aspect_ratio: CP.ratio, output_format: 'jpeg' });
+      else url = await rpJob(ep, { prompt, images: imgs.slice(0, 14), resolution: res, aspect_ratio: CP.ratio, output_format: 'jpeg' });
     }
     const M = COMP_MODES.find(m => m[0] === CP.mode);
     const name = (items.length ? items.map(i => i.name).join(' + ') : CP.desc.split(/[,.]/)[0]).slice(0, 40) || M[1].replace(/^\S+\s/, '');
@@ -386,3 +395,84 @@ async function compGenerate(fix) {
 }
 
 renderCastTabs();
+
+/* =================== 👥 COPPIE E GRUPPI =================== 
+   Una foto di riferimento delle persone insieme, con le altezze vere: il Regista la usa quando sono in scena insieme. */
+function groupNames(e) { return (e.members || []).map(id => (S.chars.find(c => c.id === id) || {}).name).filter(Boolean).join(' e ') || e.name; }
+const GROUP_POSES = [
+  ['stand', 'In piedi uno accanto all\'altro', 'standing side by side on the same ground line, full body from head to feet, facing the camera, arms relaxed, a little space between them so every body is fully visible'],
+  ['hug', 'Abbracciati', 'standing close together in a natural affectionate hug, full body from head to feet, every face visible'],
+  ['sit', 'Seduti insieme', 'sitting next to each other on a simple wooden bench, full body, every face visible'],
+  ['walk', 'Camminano insieme', 'walking side by side towards the camera, full body, every face visible'],
+  ['free', 'Altro…', '']
+];
+const GR = { members: [], rel: '', pose: 'stand', custom: '', busy: false };
+function openGroupNew(opts = {}) {
+  Object.assign(GR, { members: opts.members || [], rel: opts.rel || '', pose: 'stand', custom: '', busy: false });
+  renderGroup(); openM('mGroup');
+}
+function renderGroup() {
+  const r = $('#grRel'), cu = $('#grCustom'); if (r) GR.rel = r.value; if (cu) GR.custom = cu.value;
+  const mem = GR.members.map(id => S.chars.find(c => c.id === id)).filter(Boolean);
+  const weak = mem.filter(c => poseCover(c).real < 3);
+  $('#grBody').innerHTML = S.chars.length < 2 ? '<p class="muted">Servono almeno 2 personaggi nel Cast.</p>' : `
+    <div class="cp-step"><b>1 · Chi c'è</b><small class="muted">Da 2 a 6 personaggi.</small>
+      <div class="chipset">${S.chars.map(c => `<button class="chip cc ${GR.members.includes(c.id) ? 'on' : ''}" data-gm="${c.id}"><img src="${c.img}" alt="">${esc(c.name)}</button>`).join('')}</div></div>
+    ${mem.length ? `<div class="cp-step"><b>2 · Altezze vere</b><small class="muted">Servono per tenere giusta la differenza di altezza in ogni scena (valgono anche nella scheda del personaggio).</small>
+      <div class="gr-h">${mem.map(c => `<label>${esc(c.name)}<input type="number" inputmode="numeric" min="50" max="230" placeholder="cm" data-gh="${c.id}" value="${c.height || ''}"></label>`).join('')}</div></div>` : ''}
+    <div class="cp-step"><b>3 · Come stanno insieme</b>
+      <label>Relazione (facoltativa)<input id="grRel" type="text" value="${esc(GR.rel)}" placeholder="Es. padre e figlio, coppia sposata, amici"></label>
+      <div class="chipset">${GROUP_POSES.map(([k, t]) => `<button class="chip ${GR.pose === k ? 'on' : ''}" data-gp="${k}">${t}</button>`).join('')}</div>
+      ${GR.pose === 'free' ? `<textarea id="grCustom" rows="2" placeholder="Es. seduti sul divano rosso, lui ha il braccio sulle spalle del figlio">${esc(GR.custom)}</textarea>` : ''}
+      <small class="muted">La prima foto conviene "in piedi uno accanto all'altro": è il riferimento per le altezze. Altre pose le fai poi con 🎨 Componi.</small></div>
+    ${weak.length ? `<p class="status">⚠ ${weak.map(c => esc(c.name)).join(', ')}: meno di 3 pose vere. Più pose (scheda 📐 Pose) = volti e corpi più fedeli.</p>` : ''}
+    <div class="cp-go"><div class="cost"><span>Costo stimato</span><b>${money(0.14)}</b></div>
+      <button class="btn primary big" id="grGo" ${GR.busy || mem.length < 2 ? 'disabled' : ''}>${GR.busy ? '👥 RunPod crea…' : '👥 Crea la foto del gruppo'}</button></div>
+    <p class="status" id="grSt"></p>`;
+  $$('#grBody [data-gm]').forEach(b => b.onclick = () => {
+    const id = b.dataset.gm, i = GR.members.indexOf(id);
+    if (i >= 0) GR.members.splice(i, 1); else if (GR.members.length >= 6) return toast('Al massimo 6 persone'); else GR.members.push(id);
+    renderGroup();
+  });
+  $$('#grBody [data-gh]').forEach(inp => inp.onchange = async () => {
+    const c = S.chars.find(x => x.id === inp.dataset.gh); if (!c) return;
+    const v = Math.round(+inp.value || 0); c.height = v >= 50 && v <= 230 ? v : null; inp.value = c.height || ''; await saveChar(c);
+  });
+  $$('#grBody [data-gp]').forEach(b => b.onclick = () => { GR.pose = b.dataset.gp; renderGroup(); });
+  const go = $('#grGo'); if (go) go.onclick = makeGroup;
+}
+async function makeGroup() {
+  if (!key()) { toast('Collega prima RunPod'); return openSettings(); }
+  const r = $('#grRel'), cu = $('#grCustom'); if (r) GR.rel = r.value.trim(); if (cu) GR.custom = cu.value.trim();
+  const mem = GR.members.map(id => S.chars.find(c => c.id === id)).filter(Boolean);
+  if (mem.length < 2) return toast('Scegli almeno 2 personaggi');
+  if (GR.pose === 'free' && GR.custom.length < 5) { toast('Descrivi la posa'); return $('#grCustom').focus(); }
+  GR.busy = true; renderGroup();
+  try {
+    const per = mem.length <= 3 ? 3 : mem.length <= 4 ? 2 : 1;
+    const imgs = [], lines = [];
+    for (const c of mem) {
+      const L = activeLook(c), ph = [];
+      if (c.master) ph.push({ id: 'master-' + c.master.t, img: c.master.img, key: c.master.key, kind: 'master' });
+      ph.push(...posePick(c, 'full body standing', per));
+      const nums = [];
+      for (const p of ph.slice(0, per)) { imgs.push(await photoModelUrl(c, p)); nums.push(imgs.length); }
+      let lk = '';
+      if (L && imgs.length < 14) { imgs.push(await lookModelUrl(c, L)); lk = lookLockText(c, L.id, imgs.length); }
+      lines.push(`Image${nums.length > 1 ? 's' : ''} ${nums.join(' and ')} show the IDENTITY of ${c.name} (${charPromptText(c, L ? L.id : null) || 'as in the photos'}).${lk}`);
+    }
+    const poseEn = GR.pose === 'free' ? await toEnglishKeep(GR.custom) : GROUP_POSES.find(x => x[0] === GR.pose)[2];
+    const relEn = GR.rel ? await toEnglishKeep(GR.rel) : '';
+    const hs = mem.filter(c => c.height).map(c => `${c.name} ${c.height} cm`);
+    const prompt = `Group reference photograph of EXACTLY ${mem.length} people: ${mem.map(c => c.name).join(', ')}${relEn ? ' (' + relEn + ')' : ''}. REFERENCES: ${lines.join(' ')} POSE: ${poseEn}. IDENTITY LOCK: every person keeps exactly the face, facial features, age, hair, body height, build and proportions of their own references; each person appears exactly once; nobody else in the image.${hs.length > 1 ? ` Real heights: ${hs.join(', ')}: keep this exact height difference, same ground line and same camera distance for everyone.` : ''} Plain light-grey studio background, soft even light, photorealistic, natural skin texture, correct anatomy with two arms and two hands per person, no text.`;
+    const ratio = mem.length <= 3 ? '16:9' : '21:9';
+    const url = await rpJob('nano-banana-pro-edit', { prompt, images: imgs.slice(0, 14), resolution: '2k', aspect_ratio: ratio, output_format: 'jpeg' });
+    const name = GR.rel ? GR.rel.charAt(0).toUpperCase() + GR.rel.slice(1) : mem.map(c => c.name).join(' e ');
+    const s = await storeImage(url, 'gruppo', name, 1664);
+    const e = { id: uid(), type: 'gruppo', members: mem.map(c => c.id), name, desc: `${mem.map(c => c.name).join(', ')} · ${GROUP_POSES.find(x => x[0] === GR.pose)[1]}`, en: poseEn, img: s.img, key: s.key, ai: true, created: Date.now(), ratio };
+    await saveElem(e);
+    closeM($('#mGroup')); castTab = 'gruppo'; ls('castTab', castTab); renderCastTabs();
+    toast(`Gruppo "${name}" pronto ✓ Controlla volti e altezze: se qualcosa non va, aprilo e correggi`);
+  } catch (err) { const st = $('#grSt'); if (st) { st.className = 'status ko'; st.textContent = 'Non riuscito: ' + err.message; } }
+  GR.busy = false; if (!$('#mGroup').classList.contains('hidden')) renderGroup();
+}

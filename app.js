@@ -1,6 +1,6 @@
 /* Ciak si gira — generatore di clip video via RunPod Public Endpoints */
 'use strict';
-const APP_VERSION = '2.8.2'; // deve coincidere con ?v= in index.html
+const APP_VERSION = '3.0'; // deve coincidere con ?v= in index.html
 
 const API = 'https://api.runpod.ai/v2';
 const $ = s => document.querySelector(s);
@@ -267,7 +267,7 @@ function fillRefVideos(keep) {
   const sel = $('#refVideo'), old = keep ?? sel.value;
   const libVids = (typeof LIB !== 'undefined' && r2On()) ? LIB.items.filter(i => i.kind === 'video') : [];
   sel.innerHTML = (S.clips.length || libVids.length)
-    ? '<option value="">— scegli un video —</option>'
+    ? `<option value="">${MODELS[S.engine] && MODELS[S.engine].needs.video === 'opt' ? '— nessuno (facoltativo) —' : '— scegli un video —'}</option>`
       + (S.clips.length ? '<optgroup label="Ciak generati">' + S.clips.map(c => `<option value="${c.id}">Ciak ${c.take || '–'} · ${esc(c.settings.prompt).slice(0, 40)}</option>`).join('') + '</optgroup>' : '')
       + (libVids.length ? '<optgroup label="I miei video">' + libVids.map(i => `<option value="lib:${esc(i.key)}">${esc(i.name).slice(0, 48)}</option>`).join('') + '</optgroup>' : '')
     : '<option value="">Prima gira un ciak o carica un tuo video</option>';
@@ -286,7 +286,7 @@ function currentOpts() {
   const chars = S.chars.filter(c => S.selChars.has(c.id));
   const elems = S.elems.filter(e => S.selElems.has(e.id));
   let prompt = $('#prompt').value.trim();
-  if (chars.length) prompt += '\n' + chars.map(c => `${c.name}: ${charPromptText(c)}`.trim()).join('. ');
+  if (chars.length) prompt += '\n' + chars.map(c => `${c.name}: ${charPromptText(c)}.${lookLockText(c)}`.trim()).join(' ');
   if (elems.length) prompt += '\n' + elems.map(e => `${e.name}: ${e.en || e.desc || ''}`.trim()).join('. ');
   const refVideoId = m.needs.video ? $('#refVideo').value : '';
   const refClip = refVideoId && (S.clips.find(c => c.id === refVideoId) || (window.libClip && libClip(refVideoId)));
@@ -346,8 +346,8 @@ $('#goBtn').onclick = async () => {
   if (m.needs.audio && !o.audioIn) { toast(`${m.name} vuole un file audio`); return; }
   if (m.needs.video) {
     const rc = S.clips.find(c => c.id === o.refVideoId) || libClip(o.refVideoId);
-    if (!rc) { toast('Scegli il ciak di riferimento'); $('#refVideo').focus(); return; }
-    try { o.refVideo = rc.lib ? await libUrl(rc.key) : await videoSource(rc); } catch (e) { toast(e.message, 5000); return; }
+    if (!rc && m.needs.video !== 'opt') { toast('Scegli il ciak di riferimento'); $('#refVideo').focus(); return; }
+    if (rc) { try { o.refVideo = rc.lib ? await libUrl(rc.key) : await videoSource(rc); } catch (e) { toast(e.message, 5000); return; } }
   }
   if (r2On()) {
     $('#goBtn').textContent = 'Preparo i file…';
@@ -364,16 +364,47 @@ $('#goBtn').onclick = async () => {
   btn.disabled = false; btn.textContent = GO_LABEL;
 };
 /* invia un ciak a RunPod e lo segue fino alla Galleria (usato da Crea e dal Regista) */
+/* ---------- posta dei ciak: RunPod avvisa un Worker Cloudflare quando finisce (il telefono può dormire) ---------- */
+const hookBase = () => { const u = (ls('hookUrl') || '').trim().replace(/\/+$/, ''), t = (ls('hookTok') || '').trim(); return u && t ? `${u}/${encodeURIComponent(t)}` : ''; };
+const withHook = body => { const h = hookBase(); return h ? { ...body, webhook: h + '/hook' } : body; };
+async function hookResult(job) {
+  const h = hookBase(); if (!h || !job.hooked) return null;
+  try { const r = await fetch(`${h}/result/${encodeURIComponent(job.jobId)}`); if (!r.ok) return null; const j = await r.json(); return j && j.status ? j : null; } catch (e) { return null; }
+}
+function hookSummary() {
+  const on = !!hookBase(), e = $('#sumHook'); if (!e) return;
+  e.textContent = on ? 'attiva ✓' : 'non attiva'; e.className = on ? 'ok' : '';
+  $('#setHookUrl').value = ls('hookUrl') || ''; $('#setHookTok').value = ls('hookTok') || '';
+}
+$('#openSet').addEventListener('click', hookSummary);
+$('#hookGen').onclick = () => {
+  if ($('#setHookTok').value && !confirm('Generare un nuovo codice? Dovrai cambiarlo anche nel Worker su Cloudflare.')) return;
+  const b = crypto.getRandomValues(new Uint8Array(18)); $('#setHookTok').value = 'ciak-' + [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+};
+$('#hookCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#setHookTok').value); toast('Codice copiato: incollalo nel Worker come secret TOKEN'); } catch (e) { toast('Copia non riuscita: selezionalo a mano'); } };
+$('#hookTest').onclick = async () => {
+  const u = $('#setHookUrl').value.trim().replace(/\/+$/, ''), t = $('#setHookTok').value.trim(), s = $('#hookStatus');
+  ls('hookUrl', u); ls('hookTok', t); hookSummary();
+  if (!u && !t) { s.textContent = 'Posta disattivata'; s.className = 'status'; return; }
+  if (!/^https:\/\/.+/.test(u) || t.length < 12) { s.textContent = 'Servono l\'indirizzo https del Worker e un codice di almeno 12 caratteri'; s.className = 'status ko'; return; }
+  s.textContent = 'Provo…'; s.className = 'status';
+  try {
+    const r = await fetch(`${hookBase()}/ping`); const j = await r.json().catch(() => ({}));
+    if (r.ok && j.ok) { s.textContent = 'Posta attiva ✓ Da ora i ciak nuovi arrivano anche a app chiusa.'; s.className = 'status ok'; }
+    else { s.textContent = 'Il Worker risponde ma: ' + (j.error || r.status); s.className = 'status ko'; }
+  } catch (e) { s.textContent = 'Worker non raggiungibile: controlla l\'indirizzo (e che il Worker sia pubblicato)'; s.className = 'status ko'; }
+};
+
 async function launchClip(o, extra) {
   const m = MODELS[o.engine];
   const est = m.price(o);
   const endpoint = m.endpoint(o);
   const input = m.input(o);
-  const r = await rp(`/${endpoint}/run`, { method: 'POST', body: JSON.stringify({ input }) });
+  const r = await rp(`/${endpoint}/run`, { method: 'POST', body: JSON.stringify(withHook({ input })) });
   if (!r.id) throw new Error('Risposta inattesa da RunPod');
   const take = nextTake(); ls('take', String(take)); showTake();
   const job = {
-    id: uid(), jobId: r.id, endpoint, status: r.status || 'IN_QUEUE', created: Date.now(), est, take,
+    id: uid(), jobId: r.id, endpoint, status: r.status || 'IN_QUEUE', created: Date.now(), est, take, hooked: !!hookBase(),
     settings: { engine: o.engine, prompt: o.rawPrompt, negative: o.negative, ratio: o.ratio, duration: o.duration || o.refDuration || (m.needs.audio ? S.audioDur : 0) || 5, res: o.res, audio: o.audio, charIds: o.charIds, elemIds: o.elemIds, refVideoId: o.refVideoId, klAudio: o.klAudio, ex: o.ex, ...(extra || {}) },
     fullPrompt: o.prompt, input
   };
@@ -462,7 +493,9 @@ async function poll(job) {
     await new Promise(r => setTimeout(r, 6000));
     if (job.done || !S.jobs.includes(job)) return;
     try {
-      const r = await rp(`/${job.endpoint}/status/${job.jobId}`);
+      let r;
+      try { r = await rp(`/${job.endpoint}/status/${job.jobId}`); }
+      catch (e) { const h = e.http === 404 && await hookResult(job); if (!h) throw e; r = h; }
       job.errN = 0;
       job.status = r.status || job.status;
       const stuck = !['COMPLETED', ...BAD].includes(job.status) && await stuckCheck(job);
@@ -502,7 +535,8 @@ async function poll(job) {
       if (lost || dead) {
         job.done = true; job.status = 'FAILED';
         job.error = lost
-          ? 'RunPod non ha più questo ciak. Di solito succede quando finisce mentre l\'app è chiusa o il telefono dorme: RunPod tiene il risultato solo per circa 30 minuti dopo la fine. Se era finito è stato addebitato, ma il video non si può più scaricare. Per i ciak lunghi tieni l\'app aperta con lo schermo acceso finché arriva.'
+          ? (job.hooked ? 'RunPod non ha più questo ciak e nella posta non è arrivato niente: probabilmente non è stato completato. Riprova.'
+            : 'RunPod non ha più questo ciak: è finito mentre l\'app era chiusa e RunPod tiene il risultato solo 30 minuti. Se era finito è stato addebitato, ma il video non si può più scaricare. Attiva la "Posta dei ciak" (⚙︎) e non succederà più.')
           : 'RunPod non risponde più su questo ciak da molto tempo: lo fermo. Riprova.';
         saveJobs(); renderJobs(); if (window.regiaRefresh) regiaRefresh();
         toast(`Ciak ${job.take}: ${lost ? 'RunPod non lo ha più' : 'nessuna risposta'}`, 7000);
@@ -526,7 +560,7 @@ async function retryWithRawImages(job, err) {
   const inp2 = { ...inp };
   keys.forEach(k => { inp2[k] = Array.isArray(inp[k]) ? inp[k].map(stripPrefix) : stripPrefix(inp[k]); });
   try {
-    const r = await rp(`/${job.endpoint}/run`, { method: 'POST', body: JSON.stringify({ input: inp2 }) });
+    const r = await rp(`/${job.endpoint}/run`, { method: 'POST', body: JSON.stringify(withHook({ input: inp2 })) });
     if (!r.id) return false;
     job.jobId = r.id; job.status = 'IN_QUEUE'; job.input = inp2; job.firstError = s.slice(0, 300);
     saveJobs(); renderJobs(); toast(`Ciak ${job.take}: riprovo con la foto in un altro formato`);
@@ -688,7 +722,7 @@ $('#charSave').onclick = async () => {
 };
 function renderChars() {
   const box = $('#chars');
-  box.innerHTML = S.chars.length ? S.chars.map(c => `<button class="ch" data-cs="${c.id}"><img src="${c.img}" alt=""><span class="ch-b">${(c.photos || []).length > 1 ? `<i>📷 ${c.photos.length}</i>` : ''}${c.voiceId ? `<i>${c.voiceId.startsWith('clone:') ? '🎙' : '🗣'}</i>` : ''}${c.look && c.look.it ? '<i>🧬</i>' : ''}${c.master ? '<i>🔒 master</i>' : ''}</span><div class="info"><b>${esc(c.name)}</b><small>${esc(c.desc || '')}</small></div></button>`).join('')
+  box.innerHTML = S.chars.length ? S.chars.map(c => `<button class="ch" data-cs="${c.id}"><img src="${c.img}" alt=""><span class="ch-b">${window.poseCover ? `<i>📐 ${poseCover(c).n}/13</i>` : ''}${c.lookId ? '<i>👔</i>' : ''}${c.voiceId ? `<i>${c.voiceId.startsWith('clone:') ? '🎙' : '🗣'}</i>` : ''}${c.look && c.look.it ? '<i>🧬</i>' : ''}${c.master ? '<i>🔒 master</i>' : ''}</span><div class="info"><b>${esc(c.name)}</b><small>${esc(c.desc || '')}</small></div></button>`).join('')
     : '<div class="empty">Il cast è vuoto.<br>Tocca "+ Nuovo" per aggiungere un personaggio.</div>';
   box.querySelectorAll('[data-cs]').forEach(b => b.onclick = () => window.openCharSheet && openCharSheet(b.dataset.cs));
   if (window.renderCastTabs) renderCastTabs();
@@ -719,7 +753,7 @@ $('#chgPw').onclick = async () => {
 };
 /* ---------- backup delle chiavi: file cifrato con una password a scelta (AES-GCM, PBKDF2 250.000) ---------- */
 function bkMsg(m, ok) { const s = $('#bkStatus'); s.textContent = m; s.className = 'status ' + (ok === true ? 'ok' : ok === false ? 'ko' : ''); }
-function bkData() { return { runpodKey: key(), montEndpoint: ls('montEndpoint') || '', voceEndpoint: ls('voceEndpoint') || '', r2: ls('r2') || '' }; }
+function bkData() { return { runpodKey: key(), montEndpoint: ls('montEndpoint') || '', voceEndpoint: ls('voceEndpoint') || '', r2: ls('r2') || '', hookUrl: ls('hookUrl') || '', hookTok: ls('hookTok') || '' }; }
 $('#bkSave').onclick = async () => {
   const pw = $('#bkPw').value, pw2 = $('#bkPw2').value;
   if (key() !== $('#setKey').value.trim() && $('#setKey').value.trim()) await storeKey();
@@ -757,6 +791,7 @@ $('#bkFile').onchange = async ev => {
   if (d.montEndpoint) ls('montEndpoint', d.montEndpoint);
   if (d.voceEndpoint) ls('voceEndpoint', d.voceEndpoint);
   if (d.r2) ls('r2', d.r2);
+  if (d.hookUrl) ls('hookUrl', d.hookUrl); if (d.hookTok) ls('hookTok', d.hookTok); hookSummary();
   keySummary(); if (window.montSummary) montSummary(); if (window.voceSummary) voceSummary(); if (window.r2Summary) r2Summary();
   $('#bkPw').value = ''; $('#bkPw2').value = '';
   bkMsg(`Caricati ✓ ${[d.runpodKey && 'chiave RunPod', d.montEndpoint && 'montaggio', d.voceEndpoint && 'voce'].filter(Boolean).join(', ')}. La chiave ora è cifrata con la password dell'app. Premi "Prova chiave" per controllare.`, true);
@@ -766,7 +801,7 @@ $('#bkDel').onclick = () => {
   if (!d.runpodKey && !d.montEndpoint && !d.voceEndpoint) return bkMsg('Su questo dispositivo non ci sono chiavi', true);
   if (!confirm('Eliminare da questo dispositivo la chiave RunPod e gli ID di montaggio e voce?\n\nCiak, film, Cast e archivio R2 restano. Se non hai un file di backup, dovrai reinserire la chiave a mano.')) return;
   S.apiKey = ''; localStorage.removeItem('regista_keyEnc');
-  ['montEndpoint', 'voceEndpoint', 'r2'].forEach(k => localStorage.removeItem('regista_' + k));
+  ['montEndpoint', 'voceEndpoint', 'r2', 'hookUrl', 'hookTok'].forEach(k => localStorage.removeItem('regista_' + k)); hookSummary();
   $('#setKey').value = ''; $('#setMont').value = ''; $('#setVoce').value = '';
   keySummary(); if (window.montSummary) montSummary(); if (window.voceSummary) voceSummary(); if (window.r2Summary) r2Summary();
   bkMsg('Chiavi eliminate da questo dispositivo ✓', true);

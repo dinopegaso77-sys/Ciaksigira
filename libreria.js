@@ -94,7 +94,13 @@ async function prepareModelInputs(o) {
   if (!r2On()) return;
   const chars = o.charIds.map(id => S.chars.find(c => c.id === id)).filter(Boolean);
   const elems = (o.elemIds || []).map(id => S.elems.find(e => e.id === id)).filter(Boolean);
-  o.charImgs = [...await Promise.all(chars.map(charModelUrl)), ...await Promise.all(elems.map(e => elemModelUrl(e)))];
+  /* Kling O1 accetta fino a 10 immagini: per ogni personaggio le pose più adatte alla scena + il look attivo */
+  let charImgs;
+  if (o.engine === 'kling' && chars.length) {
+    const per = Math.max(1, Math.floor((10 - (o.startImg ? 1 : 0) - elems.length) / chars.length));
+    charImgs = []; for (const c of chars) charImgs.push(...await charPackUrls(c, per, o.prompt));
+  } else charImgs = await Promise.all(chars.map(charModelUrl));
+  o.charImgs = [...charImgs, ...await Promise.all(elems.map(e => elemModelUrl(e)))];
   o.startImg = await toModelUrl(o.startImg, 'foto');
   o.img = o.startImg || o.charImgs[0] || null;
   o.audioIn = await toModelUrl(o.audioIn, 'audio');

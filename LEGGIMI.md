@@ -1,4 +1,4 @@
-# Ciak si gira — versione 2.6
+# Ciak si gira — versione 3.0
 
 App personale per creare ciak video con RunPod, montarli in piccoli film con un editor a tracce,
 dare loro una voce (anche la tua, clonata) e aggiungere i sottotitoli in italiano e inglese.
@@ -153,6 +153,42 @@ Regista → **📺 Serie drama**: micro-drama verticali a episodi come su ReelSh
    (gancio nel primo ciak, colpo di scena sull'ultimo, primi piani, battute brevi e cariche). "🎬 Apri nel Regista": storyboard, approva, gira, montaggio,
    come per i film (senza cartello iniziale: l'episodio parte subito dal gancio).
 La stima del costo per episodio e per la serie è sotto le opzioni.
+
+## 13. Posta dei ciak — il telefono può dormire (versione 2.9)
+RunPod tiene il risultato di un ciak solo 30 minuti dopo la fine: se in quel momento l'app era chiusa o il telefono dormiva, il video era perso.
+Con la "posta", RunPod manda il risultato a un tuo piccolo programma su Cloudflare (un Worker, gratis), che lo salva in R2. Quando riapri l'app
+il ciak arriva in Galleria, anche dopo ore (i link dei video RunPod durano 7 giorni).
+Una volta sola, su dash.cloudflare.com (lo stesso account di R2):
+1. Nell'app: ⚙︎ → **Posta dei ciak** → **🎲 Genera codice** → **📋 Copia codice**.
+2. Cloudflare → **Workers & Pages** → **Create** → **Start with Hello World** → nome `ciaksigira-posta` → **Deploy**.
+3. **Edit code** → cancella tutto, incolla il contenuto di `worker-posta/worker.js` → **Deploy**.
+4. Nel Worker → **Settings** → **Bindings** → **Add** → **R2 bucket** → Variable name `BUCKET`, bucket `ciaksigira` → salva.
+5. **Settings** → **Variables and Secrets** → **Add** → Type **Secret**, nome `TOKEN`, valore: incolla il codice copiato → salva/Deploy.
+6. Copia l'indirizzo del Worker (es. `https://ciaksigira-posta.tuonome.workers.dev`), incollalo nell'app e premi **Salva e prova**: deve dire "Posta attiva ✓".
+Vale per i ciak lanciati dopo l'attivazione (Crea e Regista). Il piano gratuito di Cloudflare basta (100.000 richieste al giorno).
+I file `webhook/` nell'archivio sono piccoli avvisi di servizio: "Svuota temporanei" li toglie.
+
+## 14. Personaggi fedeli: pose, look, coppie e gruppi (versione 3.0)
+**Scheda del personaggio** (Cast → tocca il personaggio), divisa in 📐 Pose · 🧬 Aspetto · 👔 Look · 🔒 Master · 🗣 Voce.
+- **Altezza (cm)**: entra in ogni prompt e tiene giuste le differenze di altezza con gli altri.
+- **📐 Pose**: 13 posizioni. Volto frontale, 3/4 a sinistra e a destra, profilo verso sinistra e verso destra, sorriso;
+  figura intera davanti, di spalle, di lato verso sinistra e verso destra, seduto, piegato in avanti, mani.
+  "📷 Carica foto" accetta tante foto insieme: Kimi riconosce la posa di ognuna (circa 0,01 $) e segnala quelle con altre persone o il volto coperto.
+  Tocca un riquadro vuoto per caricare proprio quella posa. ✨ la crea con l'AI (Nano Banana Pro, circa 0,14 $) partendo dalle foto vere: è segnata "AI"
+  ed è meno affidabile di una foto. Il Regista sceglie da solo le pose giuste per ogni inquadratura (seduto, di spalle, di lato, primo piano…).
+- **🧬 Aspetto**: ora divide l'identità (volto e corpo, non cambia mai) dal look (capelli, barba, vestiti, accessori). Rifallo una volta per i personaggi già fatti.
+- **👔 Look**: descrivi cosa cambia (es. "capelli rasati, giacca di pelle"); Nano Banana Pro crea il look (circa 0,14 $) tenendo identici volto e corpo.
+  Il look attivo vale in Crea, Componi e Regista; nel Regista puoi sceglierne uno per film dalla scheda del personaggio (passo 3).
+- **🔒 Master**: ora è una tavola completa (volto davanti, 3/4, profilo; corpo davanti, di lato, di spalle) da fino a 10 pose, con Nano Banana Pro (circa 0,14 $).
+**👥 Gruppi** (Cast → Gruppi → + Nuovo): scegli 2–6 personaggi, le loro altezze, la relazione e la posa; Nano Banana Pro crea la foto di riferimento insieme
+(circa 0,14 $). Quando quelle persone sono nella stessa inquadratura, il Regista la aggiunge da solo come riferimento per altezze e proporzioni.
+**Modelli più accurati**:
+- fotogrammi del Regista: nuovo motore "Massima fedeltà (Nano Banana Pro)", circa 0,14 $, predefinito per i film e le serie nuove;
+- 🎨 Componi: Nano Banana Pro predefinito, due pose a personaggio più il look;
+- ritocchi: Qwen Image Edit 2511 (stesso prezzo, volto più fedele);
+- video: **Kling O1** nel Regista e in Crea manda fino a 10 immagini (fotogramma, pose da più angoli, look): è il modello più fedele ai personaggi
+  (0,112 $ al secondo, video muto). In Crea il ciak di riferimento ora è facoltativo.
+I film già iniziati restano con il loro motore e i fotogrammi già approvati restano validi; nei film nuovi aggiungere pose non obbliga a rifare i fotogrammi.
 
 ## Note
 - Non modificare l'endpoint di Fonica Infinity: gli endpoint di Ciak si gira sono separati.

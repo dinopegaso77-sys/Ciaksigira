@@ -22,7 +22,7 @@ function drFind(id) { return drList().find(s => s.id === id) || null; }
 function drSave(s) { const l = drList(); const i = l.findIndex(x => x.id === s.id); if (i < 0) l.unshift(s); else l[i] = s; drSaveAll(l); }
 function drMut(id, fn) { const l = drList(); const s = l.find(x => x.id === id); if (!s) return null; fn(s); drSaveAll(l); return s; }
 function drNew() {
-  return { id: uid(), created: Date.now(), idea: '', tropes: [], nEp: 10, epLen: 60, free: 3, nChars: 0, castSel: [], engine: 'wan', kfEngine: 'fedele', budgetEp: 0, bible: null, episodes: [] };
+  return { id: uid(), created: Date.now(), idea: '', tropes: [], nEp: 10, epLen: 60, free: 3, nChars: 0, castSel: [], engine: 'wan', kfEngine: 'pro', budgetEp: 0, bible: null, episodes: [] };
 }
 const drWall = s => Math.min(s.free, s.nEp - 1);
 

@@ -36,7 +36,7 @@ const MODEL_GUIDE = {
   klingmc: 'Kling Motion Control: the movement comes from the reference video; describe only appearance, setting and light, 30-60 words.',
   talk: 'InfiniteTalk: the person speaks or sings the given audio; describe expression, subtle natural head and hand movement, framing (medium close-up), light; 30-60 words.'
 };
-const RG_MODELS = ['wan', 'seedance', 'vidu', 'wan25', 'wan22', 'wan21', 'pruna', 'sora', 'sorapro'];
+const RG_MODELS = ['kling', 'wan', 'seedance', 'vidu', 'wan25', 'wan22', 'wan21', 'pruna', 'sora', 'sorapro'];
 
 /* Cosa accettano di solito i modelli (le regole possono cambiare: in caso di rifiuto RunPod restituisce errore) */
 const POLICY = {
@@ -218,6 +218,24 @@ async function toEnglish(txt) {
 }
 
 /* =================== immagini (RunPod) =================== */
+/* ritocchi: Qwen Image Edit 2511 (più fedele al volto), formato scelto il più vicino all'originale */
+async function qwenEdit(prompt, imageUrl, neg) {
+  const d = await imgDims(imageUrl), sizes = [[1024, 1024], [1024, 1280], [1280, 1024], [1280, 1280], [1280, 1536], [1536, 1080]];
+  const r = d ? d.w / d.h : 1, s = sizes.reduce((b, x) => Math.abs(x[0] / x[1] - r) < Math.abs(b[0] / b[1] - r) ? x : b);
+  return await rpJob('qwen-image-edit-2511', { prompt: prompt + (neg ? ' Avoid: ' + neg + '.' : ''), images: [imageUrl], size: `${s[0]}*${s[1]}`, seed: -1, output_format: 'jpeg' });
+}
+/* Kling O1: fino a 10 immagini → fotogramma + pose di ogni personaggio scelte per la scena + look */
+async function klingPack(p, sh) {
+  const refs = refsForShot(p, sh); if (!refs.length) return [];
+  const per = Math.max(1, Math.floor(9 / refs.length)), ctx = [sh.framing, sh.action, (sh.prompt || '').slice(0, 200)].join(' '), out = [];
+  for (const x of refs) {
+    const ph = [...posePick(x.c, ctx, per - (x.look ? 1 : 0))];
+    if (x.c.master) ph.unshift({ id: 'master-' + x.c.master.t, img: x.c.master.img, key: x.c.master.key, kind: 'master' });
+    for (const q of ph.slice(0, per - (x.look ? 1 : 0))) out.push(await photoModelUrl(x.c, q));
+    if (x.look) out.push(await lookModelUrl(x.c, x.look));
+  }
+  return out.slice(0, 9);
+}
 async function rpJob(endpoint, input, maxWait = 300) {
   const r = await rp(`/${endpoint}/run`, { method: 'POST', retry: 1, body: JSON.stringify({ input }) });
   let out = r.status === 'COMPLETED' ? r.output : null;
@@ -330,7 +348,7 @@ $('#peGo').onclick = async () => {
     instr += ' Keep the main person\'s face, identity, expression, hairstyle, body and clothing exactly the same. Photorealistic, natural anatomy, no extra limbs.';
     const p = pePhoto(c);
     const image = r2On() ? await toModelUrl(p.img, 'ritocco-' + c.id + '-' + p.id) : p.img;
-    const url = await rpJob('qwen-image-edit', { prompt: instr, image, negative_prompt: 'extra people, extra hands, extra arms, deformed, blurry, changed face', seed: -1, output_format: 'jpeg', enable_safety_checker: true });
+    const url = await qwenEdit(instr, image, 'extra people, extra hands, extra arms, deformed, blurry, changed face');
     await setCharImg(c, (await storeImage(url, 'ritocco', c.name, 1280)).img);
     st.textContent = 'Fatto ✓ Se non ti piace premi "Annulla l\'ultimo".';
   } catch (e) { st.textContent = 'Ritocco non riuscito: ' + e.message; }
@@ -356,7 +374,7 @@ function rgFind(p, shId) { for (const pt of p.parts) { const s = pt.shots.find(x
 function rgShotMut(pid, shId, fn) { return rgMut(pid, p => { const s = rgFind(p, shId); if (s) fn(s, p); }); }
 const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 function rgNewProj() {
-  return { id: uid(), created: Date.now(), idea: '', length: 60, genre: 'Drammatico realistico', ratio: '16:9', engine: 'wan', audio: false, dialog: 'pochi', lipsync: true, script: null, nChars: 0, castSel: [], bible: null, parts: [] };
+  return { id: uid(), created: Date.now(), idea: '', length: 60, genre: 'Drammatico realistico', ratio: '16:9', engine: 'wan', kfEngine: 'pro', sigV: 2, audio: false, dialog: 'pochi', lipsync: true, script: null, nChars: 0, castSel: [], bible: null, parts: [] };
 }
 const GENRES = ['Drammatico realistico', 'Commedia', 'Thriller', 'Noir', 'Romantico', 'Avventura', 'Fantascienza realistica', 'Horror (suggerito)', 'Documentario', 'Spot pubblicitario', 'Videoclip narrativo'];
 const LENGTHS = [[30, '30 secondi'], [60, '1 minuto'], [90, '1 minuto e mezzo'], [120, '2 minuti'], [180, '3 minuti']];
@@ -382,7 +400,11 @@ function shotState(sh, p) {
 /* il fotogramma vale finché non cambiano prompt, look, volti, formato o voce in camera; dura 7 giorni su RunPod, per sempre in R2 */
 function kfSig(p, sh) {
   const B = p.bible || {}, look = B.look ? JSON.stringify(B.look) : '';
-  const casts = (sh.chars || []).map(n => { const c = charOfName(p, n).cast; return c ? c.id + ':' + (c.master ? 'M' + c.master.t : '') + charPhotos(c).map(x => x.kind + x.img.length + x.img.slice(-12)).join(',') : n; }).join('|') + JSON.stringify(storyChangesFor(p, sh));
+  /* progetti nuovi (sigV 2): contano solo le foto davvero usate, il look e il gruppo → aggiungere pose non rovina i fotogrammi già fatti */
+  const legacy = k => ({ v_front: 'volto', b_front: 'figura' })[k] || k;
+  const casts = p.sigV === 2
+    ? refsForShot(p, sh).map(x => x.c.id + ':' + x.ph.map(ph => ph.id).join(',')).join('|') + JSON.stringify(storyChangesFor(p, sh))
+    : (sh.chars || []).map(n => { const c = charOfName(p, n).cast; return c ? c.id + ':' + (c.master ? 'M' + c.master.t : '') + charPhotos(c).map(x => legacy(x.kind) + x.img.length + x.img.slice(-12)).join(',') : n; }).join('|') + JSON.stringify(storyChangesFor(p, sh));
   const els = shElems(sh).map(e => e.id + ':' + e.img.length + e.img.slice(-12)).join(',');
   return hashStr([(p.kfEngine || 'fedele'), sh.prompt, sh.frame || '', JSON.stringify(sh.gaze || []), JSON.stringify(sh.place || []), look, p.ratio, casts, isTalk(p, sh) ? 'talk' : ''].join('#') + (els ? '#E' + els : ''));
 }
@@ -395,6 +417,7 @@ function voiceValid(p, sh) {
 }
 const KF_PRICE = 0.03;
 const KF_ENGINES = {
+  pro: { label: 'Massima fedeltà (Nano Banana Pro)', ep: 'nano-banana-pro-edit', price: 0.14 },
   fedele: { label: 'Volti fedeli (Nano Banana 2)', ep: 'google-nano-banana-2-edit', price: 0.09 },
   eco: { label: 'Economico (Seedream)', ep: 'seedream-v4-edit', price: 0.03 }
 };
@@ -502,6 +525,7 @@ function rgStoryHtml(p) {
         <div class="rg-ci"><b>${esc(c.name)}${cast && cast.master ? ' <i class="mtag">🔒 master</i>' : ''}</b><small>${esc(c.role || '')}</small>${!cast ? '<em class="warn-inv">⚠ non collegato: il volto verrà inventato a ogni fotogramma</em>' : !cast.master ? '<em class="warn-soft">Consiglio: crea e blocca il suo master nella scheda</em>' : ''}
           <select data-cast="${i}"><option value="">${cast ? '— scollega —' : 'Scegli dal Cast…'}</option>${S.chars.map(x => `<option value="${x.id}" ${c.castId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
           ${p.dialog !== 'no' ? `<select data-voice="${i}" aria-label="Voce">${voiceOptions(c.voiceId)}</select>` : ''}
+          ${cast && charLooks(cast).length ? `<select data-rlook="${i}" aria-label="Look in questo film"><option value="">👔 Look attivo nel Cast${activeLook(cast) ? ' (' + esc(activeLook(cast).name) + ')' : ''}</option><option value="base" ${c.lookId === 'base' ? 'selected' : ''}>👔 Come nelle foto</option>${charLooks(cast).map(l => `<option value="${l.id}" ${c.lookId === l.id ? 'selected' : ''}>👔 ${esc(l.name)}</option>`).join('')}</select>` : ''}
           <div class="rg-cb">${cast ? `<button class="btn small" data-rpe="${cast.id}">📷 Scheda</button>` : `<button class="btn small" data-aic="${i}">🎨 Crea con AI</button>`}${p.dialog !== 'no' ? `<button class="btn small" data-vtest="${i}">🔊 Prova voce</button>` : ''}</div>
         </div></div>`;
     }).join('')}</div>
@@ -606,6 +630,7 @@ function rgWireStory(p) {
   });
   $$('[data-rpe]').forEach(b => b.onclick = () => openCharSheet(b.dataset.rpe));
   $$('[data-voice]').forEach(s => s.onchange = () => { B.characters[+s.dataset.voice].voiceId = s.value; rgSave(p); });
+  $$('[data-rlook]').forEach(s => s.onchange = () => { B.characters[+s.dataset.rlook].lookId = s.value || undefined; rgSave(p); toast('Look scelto: i fotogrammi con questo personaggio andranno rifatti'); renderRegia(); });
   $$('[data-vtest]').forEach(b => b.onclick = () => rgVoiceTest(p, +b.dataset.vtest, b));
   $$('[data-aic]').forEach(b => b.onclick = () => rgAiChar(p, +b.dataset.aic));
   $$('[data-shot]').forEach(b => b.onclick = () => { const [pi, si] = b.dataset.shot.split(':').map(Number); openShot(p, pi, si); });
@@ -884,9 +909,14 @@ async function makeKeyframe(p, sh) {
   const look = lookOf(p);
   const refs = refsForShot(p, sh);
   const els = shElems(sh).slice(0, 3);
+  const grp = groupFor(refs.map(x => x.c.id));
+  if (grp && !els.some(e => e.id === grp.id)) els.unshift(grp);
   const prev = refs.length || els.length ? prevShotWithKf(p, sh) : null;
-  const who = refs.map(x => `reference image${x.n.length > 1 ? 's' : ''} ${x.n.join(' and ')} show ${x.c.name}${charLookEn(x.c) ? ` (${charLookEn(x.c)})` : ''}${x.c.master ? ` (image ${x.n[0]} is the locked MASTER sheet of ${x.c.name}: follow it over any text)` : ''}`).join('; ');
-  const lockTxt = refs.map(x => `${x.c.name} must look EXACTLY like ${x.c.master ? 'the master reference' : 'the reference photos'}: same face, same hair colour, length, texture and hairstyle, same age and body${x.c.master && x.c.master.traits_en ? ', ' + x.c.master.traits_en : ''}; ignore any different description of ${x.c.name}'s hair, face or age in the scene text.`).join(' ');
+  const who = refs.map(x => {
+    const idn = x.n.filter(k => k !== x.lookN);
+    return `reference image${idn.length > 1 ? 's' : ''} ${idn.join(' and ')} show the IDENTITY of ${x.c.name} (${charPromptText(x.c, x.look ? x.look.id : null) || 'as in the photos'})${x.c.master ? ` (image ${x.n[0]} is the locked MASTER sheet of ${x.c.name}: follow it over any text)` : ''}${x.look ? lookLockText(x.c, x.look.id, x.lookN) : ''}`;
+  }).join('; ');
+  const lockTxt = refs.map(x => `${x.c.name} must look EXACTLY like ${x.c.master ? 'the master reference' : 'the reference photos'}: same face and facial features, same age, same body height, build and proportions${x.look ? '' : ', same hair colour, length, texture and hairstyle'}${x.c.master && x.c.master.traits_en ? ', ' + x.c.master.traits_en : ''}; ignore any different description of ${x.c.name}'s face, body or age in the scene text.`).join(' ');
   const chg = storyChangesFor(p, sh);
   const bl = blockingText(sh);
   const still = (sh.frame || sh.prompt) + (bl && !(sh.frame || '').includes(bl) ? ' ' + bl : '');
@@ -900,10 +930,11 @@ async function makeKeyframe(p, sh) {
   const gen = async extra => {
     if (refs.length || els.length) {
       const imgs = [];
-      for (const x of refs) for (const ph of x.ph) imgs.push(r2On() ? await toModelUrl(ph.img, 'cast-' + x.c.id + '-' + ph.id) : ph.img);
+      for (const x of refs) for (const ph of x.ph) imgs.push(await photoModelUrl(x.c, ph));
       for (const e of els) imgs.push(await elemModelUrl(e));
       if (prev) { try { imgs.push(await kfUrl(prev.kf)); } catch (e) { } }
       const E = kfEngine(p);
+      if (E.ep === 'nano-banana-pro-edit') return await rpJob(E.ep, { prompt: kfPrompt + extra, images: imgs.slice(0, 14), resolution: '1k', aspect_ratio: p.ratio, output_format: 'jpeg' });
       if (E.ep === 'google-nano-banana-2-edit') return await rpJob(E.ep, { prompt: kfPrompt + extra, images: imgs.slice(0, 8), resolution: '1k', aspect_ratio: p.ratio, output_format: 'jpeg' });
       return await rpJob(E.ep, { prompt: kfPrompt + extra, images: imgs, size: kfSize(p.ratio), enable_safety_checker: true });
     }
@@ -953,7 +984,7 @@ async function rgFilm(pid, shId) {
     const people = (sh.chars || []).map(n => charOfName(p, n));
     const look = lookOf(p);
     const motion = await cleanMotion(pid, shId);
-    const prompt = `${motion} ${blockingText(sh)} ${KEEP_SAME} ${REAL_SUFFIX}`.replace(/\s+/g, ' ').trim();
+    const prompt = `${motion} ${blockingText(sh)} ${KEEP_SAME}${p.engine === 'kling' ? ' Image 1 is the opening frame; the other reference images show each person from several angles: keep faces, bodies, hair and clothes identical to them.' : ''} ${REAL_SUFFIX}`.replace(/\s+/g, ' ').trim();
     let dur = nearestDur(p.engine, sh.voice ? Math.max(sh.dur, Math.ceil(sh.voice.dur + 0.8)) : sh.dur), audioIn = null;
     if (talk) { dur = Math.ceil(sh.voice.dur); audioIn = sh.voice.key && r2On() ? await libUrl(sh.voice.key) : sh.voice.url; }
     const o = {
@@ -962,7 +993,7 @@ async function rgFilm(pid, shId) {
       negative: m.neg ? [sh.negative, NEG_BASE, 'hairstyle change, hair colour change, outfit change, different person'].filter(Boolean).join(', ').slice(0, 1000) : '',
       ratio: m.ratios ? (m.ratios.includes(p.ratio) ? p.ratio : m.ratios[0]) : p.ratio,
       duration: dur, res: talk ? '720p' : (m.defRes || (m.res && m.res[0]) || '720p'),
-      audio: p.audio, ex: {}, startImg: img, charImgs: [], charIds: people.filter(x => x.cast).map(x => x.cast.id),
+      audio: p.audio, ex: {}, startImg: img, charImgs: engine === 'kling' ? await klingPack(p, sh) : [], charIds: people.filter(x => x.cast).map(x => x.cast.id),
       img, audioIn, refVideoId: '', refDuration: 0, klAudio: false
     };
     const job = await launchClip(o, { rgShot: sh.id, rgProj: p.id });
@@ -1178,22 +1209,29 @@ async function rgVoiceTest(p, i, btn) {
 }
 
 /* sceglie le foto del Cast adatte all'inquadratura: volti nei primi piani, figura intera nei campi larghi (max 4 in tutto) */
+/* look scelto per il film: dalla scheda del personaggio nel Regista ('base' = come nelle foto), altrimenti il look attivo nel Cast */
+function lookFor(p, name) { const { ch } = charOfName(p, name); return ch && ch.lookId === 'base' ? null : (ch && ch.lookId) || undefined; }
 function refsForShot(p, sh) {
   const casts = [...new Set((sh.chars || []).map(n => charOfName(p, n).cast).filter(Boolean))];
   if (!casts.length) return [];
-  const txt = ((sh.framing || '') + ' ' + (sh.prompt || '').slice(0, 120)).toLowerCase();
-  const close = /primo piano|primissimo|dettaglio|close/.test(txt);
-  const wide = /campo|figura intera|totale|wide|full shot|long shot|establishing/.test(txt);
-  const order = close ? ['volto', 'profilo', 'altro', 'figura'] : wide ? ['figura', 'volto', 'altro', 'profilo'] : ['volto', 'figura', 'profilo', 'altro'];
-  const per = casts.length === 1 ? 3 : casts.length === 2 ? 2 : 1;
+  const ctx = [sh.framing, sh.action, sh.frame, (sh.prompt || '').slice(0, 200)].filter(Boolean).join(' ');
+  const per = casts.length === 1 ? 4 : casts.length === 2 ? 3 : casts.length === 3 ? 2 : 1;
   let n = 0;
   return casts.slice(0, 4).map(c => {
-    let ph = [...charPhotos(c)].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
-    if (c.master) ph = [{ id: 'master-' + c.master.t, img: c.master.img, kind: 'master' }, ...ph.slice(0, Math.max(1, per - 1))];
-    else ph = ph.slice(0, per);
+    const name = (sh.chars || []).find(x => charOfName(p, x).cast === c);
+    const L = activeLook(c, lookFor(p, name));
+    let ph = posePick(c, ctx, per);
+    if (c.master) ph = [{ id: 'master-' + c.master.t, img: c.master.img, key: c.master.key, kind: 'master' }, ...ph.slice(0, Math.max(1, per - 1))];
+    if (L) ph = [...ph, { id: 'look-' + L.id, img: L.img, key: L.key, kind: 'look' }];
     const nums = ph.map(() => ++n);
-    return { c, ph, n: nums };
+    return { c, ph, n: nums, look: L, lookN: L ? nums[nums.length - 1] : 0 };
   });
+}
+/* coppia o gruppo del Cast con tutte queste persone: dà altezze e proporzioni vere quando sono in scena insieme */
+function groupFor(castIds) {
+  if (castIds.length < 2) return null;
+  const g = S.elems.filter(e => e.type === 'gruppo' && castIds.every(id => (e.members || []).includes(id)));
+  return g.sort((a, b) => (a.members.length - b.members.length) || (b.created - a.created))[0] || null;
 }
 
 /* regola sui personaggi scelta dall'utente nel passo 1 */

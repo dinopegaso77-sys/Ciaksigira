@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Kalam:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2.8.2">
+<link rel="stylesheet" href="style.css?v=3.0">
 </head>
 <body>
 
@@ -324,6 +324,16 @@
       <p id="r2Status" class="status"></p>
     </details>
 
+    <details class="sec" id="secHook">
+      <summary><span>Posta dei ciak (Cloudflare)</span><em id="sumHook">non attiva</em></summary>
+      <p class="muted small">Con la posta attiva, quando RunPod finisce un ciak manda subito il risultato a un tuo piccolo programma su Cloudflare (gratis), che lo mette in R2.
+        Così puoi chiudere l'app o spegnere lo schermo: il ciak ti aspetta e arriva in Galleria quando la riapri. Come crearlo: LEGGIMI, sezione 13.</p>
+      <label>Indirizzo del Worker<input id="setHookUrl" type="url" placeholder="https://ciaksigira-posta.tuonome.workers.dev" autocomplete="off"></label>
+      <label>Codice segreto (va anche nel Worker come TOKEN)<input id="setHookTok" type="text" autocomplete="off" spellcheck="false"></label>
+      <div class="actions"><button class="btn" id="hookGen">🎲 Genera codice</button><button class="btn" id="hookCopy">📋 Copia codice</button><button class="btn primary" id="hookTest">Salva e prova</button></div>
+      <p id="hookStatus" class="status"></p>
+    </details>
+
     <details class="sec" id="secBk">
       <summary><span>Backup delle chiavi</span><em id="sumBk">su file</em></summary>
       <p class="muted small">Salva la chiave RunPod e gli ID degli endpoint (montaggio, voce) in un file cifrato, per rimetterli su un altro dispositivo o dopo un reset.
@@ -358,7 +368,7 @@
     </details>
 
     <button class="btn big" id="lockNow">🔒 Blocca l'app</button>
-    <p class="muted small ver">Ciak si gira · versione <b id="appVer">2.8.2</b></p>
+    <p class="muted small ver">Ciak si gira · versione <b id="appVer">3.0</b></p>
   </div>
 </div>
 
@@ -468,30 +478,53 @@
 <div class="modal hidden" id="mCharSheet">
   <div class="mbox wide">
     <div class="mhead"><h2 class="chalk" id="csTitle">Personaggio</h2><button class="x" data-close>✕</button></div>
-    <div class="row2">
+    <div class="cs-top">
       <label>Nome<input id="csName" type="text"></label>
       <label>Descrizione breve<input id="csDesc" type="text" placeholder="Es. uomo 49 anni"></label>
+      <label>Altezza (cm)<input id="csHeight" type="number" inputmode="numeric" min="50" max="230" placeholder="es. 178"></label>
     </div>
-    <div class="cs-sec"><b>🧬 Aspetto</b><span class="muted small">Volto e fisico descritti dalle sue foto. È il testo che l'app scrive nel prompt ogni volta che lo richiami (Crea, Regista, Componi). Puoi correggerlo.</span></div>
-    <textarea id="csLook" rows="7" placeholder="Premi &quot;Descrivi dalle foto&quot;: l'AI guarda tutte le sue foto e scrive volto, occhi, naso, bocca, barba, pelle, capelli, fisico e segni particolari."></textarea>
-    <div class="actions"><button class="btn primary" id="csLookAI">🔍 Descrivi dalle foto (≈ 0,02 $)</button></div>
-    <p class="status" id="csLookSt"></p>
-    <details class="adv hidden" id="csLookEnBox"><summary>Testo inglese che va nei prompt</summary><p class="muted small" id="csLookEn"></p></details>
-    <div class="cs-sec"><b>🔒 Master</b><span class="muted small">La tavola di riferimento creata da tutte le sue foto: una volta bloccata non cambia più, se non lo chiedi tu o la storia.</span></div>
-    <div id="csMaster" class="cs-master"></div>
-    <div class="cs-sec"><b>📷 Foto</b><span class="muted small">Più foto = più inquadrature riuscite. Il Regista sceglie da solo quelle adatte a ogni scena.</span></div>
-    <div id="csPhotos" class="cs-photos"></div>
-    <div class="actions">
-      <label class="btn" for="csFile">＋ Aggiungi foto</label><input type="file" id="csFile" accept="image/*" multiple>
-      <button class="btn hidden" id="csViews">🎨 Crea profilo e figura intera (≈ 0,06 $)</button>
+    <div class="cs-tabs" id="csTabs">
+      <button data-cst="pose" class="active">📐 Pose <i id="csPoseN"></i></button>
+      <button data-cst="aspetto">🧬 Aspetto</button>
+      <button data-cst="look">👔 Look <i id="csLookN"></i></button>
+      <button data-cst="master">🔒 Master</button>
+      <button data-cst="voce">🗣 Voce</button>
     </div>
-    <div class="cs-sec"><b>🗣 Voce</b><span class="muted small">Usata dal Regista per le sue battute.</span></div>
-    <div class="cs-voice">
-      <select id="csVoice" aria-label="Voce del personaggio"></select>
-      <button class="btn" id="csVoiceTest">🔊 Prova</button>
-      <button class="btn" id="csVoiceRec">🎙 Registra la sua voce</button>
-    </div>
-    <p class="muted small" id="csVoiceNote"></p>
+    <section class="cs-pane" data-pane="pose">
+      <p class="muted small">Più posizioni vere = personaggio sempre uguale. Carica le sue foto (anche tante insieme): l'app riconosce da sola la posa. Le pose che mancano puoi crearle con l'AI dalle foto vere (segnate "AI": meno affidabili di una foto).</p>
+      <div class="pose-meter" id="csPoseMeter"></div>
+      <div id="csPoses"></div>
+      <div class="actions">
+        <label class="btn primary" for="csFile">📷 Carica foto</label><input type="file" id="csFile" accept="image/*" multiple>
+        <button class="btn" id="csPoseAI">✨ Crea le pose mancanti</button>
+      </div>
+      <p class="status" id="csPoseSt"></p>
+      <input type="file" id="csSlotFile" accept="image/*" class="hidden">
+    </section>
+    <section class="cs-pane hidden" data-pane="aspetto">
+      <p class="muted small">Volto e corpo descritti dalle sue foto: è il testo che l'app scrive nel prompt ogni volta che lo richiami. Capelli, barba e vestiti sono tenuti a parte (look), così un cambio di look non tocca volto e corpo.</p>
+      <textarea id="csLook" rows="9" placeholder="Premi &quot;Descrivi dalle foto&quot;: l'AI guarda le sue foto e scrive volto, occhi, naso, bocca, pelle, fisico, capelli, barba e vestiti."></textarea>
+      <div class="actions"><button class="btn primary" id="csLookAI">🔍 Descrivi dalle foto (≈ 0,02 $)</button></div>
+      <p class="status" id="csLookSt"></p>
+      <details class="adv hidden" id="csLookEnBox"><summary>Testo inglese che va nei prompt</summary><p class="muted small" id="csLookEn"></p></details>
+    </section>
+    <section class="cs-pane hidden" data-pane="look">
+      <p class="muted small">Un look è solo capelli, barba, trucco, vestiti e accessori. L'AI lo crea dalle sue pose tenendo identici volto e corpo. Il look attivo vale in Crea, Componi e Regista (nel Regista puoi sceglierne uno per film).</p>
+      <div id="csLooks"></div>
+    </section>
+    <section class="cs-pane hidden" data-pane="master">
+      <p class="muted small">La tavola d'identità creata da tutte le sue pose: volto da tre angoli e corpo davanti, di lato e di spalle. Una volta bloccata non cambia più, se non lo chiedi tu o la storia.</p>
+      <div id="csMaster" class="cs-master"></div>
+    </section>
+    <section class="cs-pane hidden" data-pane="voce">
+      <p class="muted small">Usata dal Regista per le sue battute.</p>
+      <div class="cs-voice">
+        <select id="csVoice" aria-label="Voce del personaggio"></select>
+        <button class="btn" id="csVoiceTest">🔊 Prova</button>
+        <button class="btn" id="csVoiceRec">🎙 Registra la sua voce</button>
+      </div>
+      <p class="muted small" id="csVoiceNote"></p>
+    </section>
     <button class="linkbtn" id="csDel">Elimina personaggio</button>
   </div>
 </div>
@@ -587,6 +620,13 @@
     </div>
     <p class="muted small" id="esInfo"></p>
     <button class="linkbtn" id="esDel">Elimina</button>
+  </div>
+</div>
+
+<div class="modal hidden" id="mGroup">
+  <div class="mbox wide">
+    <div class="mhead"><h2 class="chalk">👥 Nuova coppia o gruppo</h2><button class="x" data-close>✕</button></div>
+    <div id="grBody"></div>
   </div>
 </div>
 
@@ -702,16 +742,16 @@
 </div>
 
 <div id="toast" class="toast"></div>
-<script src="models.js?v=2.8.2"></script>
-<script src="app.js?v=2.8.2"></script>
-<script src="montaggio.js?v=2.8.2"></script>
-<script src="libreria.js?v=2.8.2"></script>
-<script src="voce.js?v=2.8.2"></script>
-<script src="sottotitoli.js?v=2.8.2"></script>
-<script src="cast.js?v=2.8.2"></script>
-<script src="archivio.js?v=2.8.2"></script>
-<script src="regista.js?v=2.8.2"></script>
-<script src="drama.js?v=2.8.2"></script>
-<script src="elementi.js?v=2.8.2"></script>
+<script src="models.js?v=3.0"></script>
+<script src="app.js?v=3.0"></script>
+<script src="montaggio.js?v=3.0"></script>
+<script src="libreria.js?v=3.0"></script>
+<script src="voce.js?v=3.0"></script>
+<script src="sottotitoli.js?v=3.0"></script>
+<script src="cast.js?v=3.0"></script>
+<script src="archivio.js?v=3.0"></script>
+<script src="regista.js?v=3.0"></script>
+<script src="drama.js?v=3.0"></script>
+<script src="elementi.js?v=3.0"></script>
 </body>
 </html>

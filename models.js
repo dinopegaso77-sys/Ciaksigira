@@ -144,11 +144,11 @@ const MODELS = {
   /* ---------------- PERSONAGGI E MOVIMENTO ---------------- */
   kling: {
     name: 'Kling O1', group: 'Personaggi e movimento',
-    desc: 'Rigira un tuo ciak con i tuoi personaggi (fino a 10 foto di riferimento). Video muto: l\'app ci rimette l\'audio del ciak.',
-    priceLabel: '0,56 $ / 5 s',
-    needs: { image: 'opt', video: true, chars: true }, audioOut: 'ref', neg: true,
+    desc: 'Il più fedele ai personaggi: usa fino a 10 foto (pose da più angoli e look) per tenere volto e corpo identici. Un ciak di riferimento è facoltativo. Video muto.',
+    priceLabel: '0,56 $ / 5 s', tag: 'Volti fedeli',
+    needs: { image: 'opt', video: 'opt', chars: true }, audioOut: 'ref', neg: true,
     ratios: ['16:9', '9:16', '1:1'], durations: range(3, 10), res: [], defRes: null,
-    hint: 'Scegli i personaggi (o una foto) e un ciak di riferimento.',
+    hint: 'Scegli i personaggi dal Cast: l\'app manda le loro pose migliori. Il ciak di riferimento è facoltativo.',
     endpoint: () => 'kling-video-o1-r2v',
     price: o => 0.112 * o.duration,
     input: o => neg({ prompt: o.prompt, images: [...(o.startImg ? [o.startImg] : []), ...o.charImgs].slice(0, 10), video: o.refVideo, aspect_ratio: o.ratio, duration: o.duration, seed: -1, enable_prompt_expansion: false }, o)

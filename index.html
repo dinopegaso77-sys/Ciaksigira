@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Kalam:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3.0">
+<link rel="stylesheet" href="style.css?v=3.1">
 </head>
 <body>
 
@@ -48,6 +48,7 @@
       <button class="tab active" data-view="crea">Crea</button>
       <button class="tab" data-view="galleria">Galleria</button>
       <button class="tab" data-view="montaggio">Montaggio</button>
+      <button class="tab" data-view="foto">Foto</button>
       <button class="tab" data-view="personaggi">Cast</button>
     </nav>
     <div class="topact">
@@ -134,6 +135,18 @@
         </div>
       </aside>
     </div>
+  </section>
+
+  <!-- ===== FOTO: modifica immagini ===== -->
+  <section id="view-foto" class="view">
+    <div class="pagehead">
+      <h1 class="chalk">Foto</h1>
+      <div class="ph-act"><button class="btn small" id="fxNew">+ Nuova</button></div>
+    </div>
+    <p class="muted small intro">Modifica le tue foto con i modelli migliori: Nano Banana Pro (Gemini 3 Pro Image), Nano Banana 2, Qwen Edit 2511 e altri. Ogni risultato resta salvato.</p>
+    <input type="file" id="fxFile" accept="image/*" multiple class="hidden">
+    <input type="file" id="fxRefFile" accept="image/*" multiple class="hidden">
+    <div id="fxBody"></div>
   </section>
 
   <!-- ===== GALLERIA ===== -->
@@ -277,6 +290,7 @@
   <button class="tab active" data-view="crea"><i>🎬</i>Crea</button>
   <button class="tab" data-view="galleria"><i>🎞</i>Galleria</button>
   <button class="tab" data-view="montaggio"><i>✂️</i>Montaggio</button>
+  <button class="tab" data-view="foto"><i>🖼</i>Foto</button>
   <button class="tab" data-view="personaggi"><i>🎭</i>Cast</button>
 </nav>
 
@@ -368,7 +382,7 @@
     </details>
 
     <button class="btn big" id="lockNow">🔒 Blocca l'app</button>
-    <p class="muted small ver">Ciak si gira · versione <b id="appVer">3.0</b></p>
+    <p class="muted small ver">Ciak si gira · versione <b id="appVer">3.1</b></p>
   </div>
 </div>
 
@@ -544,6 +558,7 @@
     <div class="actions">
       <a class="btn primary" id="aiDl" target="_blank" rel="noopener">⬇ Scarica</a>
       <button class="btn hidden" id="aiUse">Usa…</button>
+      <button class="btn" id="aiEdit">🖼 Modifica in Foto</button>
       <button class="btn" id="aiDel">🗑 Elimina</button>
     </div>
   </div>
@@ -615,11 +630,20 @@
     <div class="actions">
       <button class="btn primary" id="esComp">🎨 Componi con questo</button>
       <button class="btn" id="esStart">🎬 Foto di partenza in Crea</button>
+      <button class="btn" id="esFoto">🖼 Modifica in Foto</button>
       <button class="btn hidden" id="esToChar">👤 Aggiungi a un personaggio</button>
       <a class="btn" id="esDl" target="_blank" rel="noopener">⬇ Scarica</a>
     </div>
     <p class="muted small" id="esInfo"></p>
     <button class="linkbtn" id="esDel">Elimina</button>
+  </div>
+</div>
+
+<div class="modal hidden" id="mFxPick">
+  <div class="mbox wide">
+    <div class="mhead"><h2 class="chalk">Scegli un'immagine</h2><button class="x" data-close>✕</button></div>
+    <div class="chipset" id="fpTabs"></div>
+    <div id="fpGrid"></div>
   </div>
 </div>
 
@@ -742,16 +766,17 @@
 </div>
 
 <div id="toast" class="toast"></div>
-<script src="models.js?v=3.0"></script>
-<script src="app.js?v=3.0"></script>
-<script src="montaggio.js?v=3.0"></script>
-<script src="libreria.js?v=3.0"></script>
-<script src="voce.js?v=3.0"></script>
-<script src="sottotitoli.js?v=3.0"></script>
-<script src="cast.js?v=3.0"></script>
-<script src="archivio.js?v=3.0"></script>
-<script src="regista.js?v=3.0"></script>
-<script src="drama.js?v=3.0"></script>
-<script src="elementi.js?v=3.0"></script>
+<script src="models.js?v=3.1"></script>
+<script src="app.js?v=3.1"></script>
+<script src="montaggio.js?v=3.1"></script>
+<script src="libreria.js?v=3.1"></script>
+<script src="voce.js?v=3.1"></script>
+<script src="sottotitoli.js?v=3.1"></script>
+<script src="cast.js?v=3.1"></script>
+<script src="archivio.js?v=3.1"></script>
+<script src="regista.js?v=3.1"></script>
+<script src="drama.js?v=3.1"></script>
+<script src="elementi.js?v=3.1"></script>
+<script src="foto.js?v=3.1"></script>
 </body>
 </html>

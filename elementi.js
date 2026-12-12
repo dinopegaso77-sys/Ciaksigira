@@ -202,6 +202,7 @@ $('#esStart').onclick = async () => {
   S.startImg = await elemDownloadUrl(e); showStart(); closeM($('#mElemSheet')); go('crea');
   toast('Foto di partenza impostata: descrivi cosa succede');
 };
+$('#esFoto').onclick = () => { const e = esElem(); if (!e) return; closeM($('#mElemSheet')); openInFoto({ img: e.img, key: e.key, name: e.name }); };
 $('#esToChar').onclick = () => {
   const e = esElem(); if (!e) return;
   $('#esInfo').innerHTML = `Aggiungi alle foto di: ${S.chars.map(c => `<button class="rc" data-tc="${c.id}"><img src="${c.img}" alt="">${esc(c.name)}</button>`).join(' ')}`;

@@ -5,7 +5,7 @@
 'use strict';
 
 /* ---------------- salvataggio delle immagini create ---------------- */
-const IMG_KINDS = { fotogramma: 'Fotogramma', master: 'Master', ritratto: 'Ritratto AI', vista: 'Vista AI', ritocco: 'Ritocco', foto: 'Foto Cast', oggetto: 'Oggetto', sfondo: 'Sfondo', simbolo: 'Simbolo', composizione: 'Composizione', gruppo: 'Gruppo', look: 'Look' };
+const IMG_KINDS = { fotogramma: 'Fotogramma', master: 'Master', ritratto: 'Ritratto AI', vista: 'Vista AI', ritocco: 'Ritocco', foto: 'Foto Cast', oggetto: 'Oggetto', sfondo: 'Sfondo', simbolo: 'Simbolo', composizione: 'Composizione', gruppo: 'Gruppo', look: 'Look', modifica: 'Foto modificata' };
 const stamp = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 15).replace(/^(\d{8})(\d{6}).*/, '$1-$2');
 /* copia un'immagine di RunPod in R2 (immagini/…) e la restituisce come jpeg; senza archivio la scarica e basta */
 async function storeImage(url, kind, name, max = 1280) {
@@ -57,7 +57,7 @@ function archKindOf(key) {
 }
 function archLabel(key) {
   const n = libName(key);
-  const m = n.match(/^(fotogramma|master|ritratto|vista|ritocco|foto|oggetto|sfondo|simbolo|composizione|gruppo|look)-/);
+  const m = n.match(/^(fotogramma|master|ritratto|vista|ritocco|foto|oggetto|sfondo|simbolo|composizione|gruppo|look|modifica)-/);
   return m ? `${IMG_KINDS[m[1]]} · ${n.slice(m[0].length).replace(/\.[a-z0-9]+$/i, '')}` : n;
 }
 async function archLoad() {
@@ -125,9 +125,11 @@ async function openArchItem(key) {
   $('#aiInfo').textContent = `${(ARCH_SRC.find(s => s[0] === i.src) || [0, ''])[1]} · ${fmtSize(i.size)} · ${new Date(i.modified).toLocaleString('it-IT')} · ${key}`;
   $('#aiDl').href = u; $('#aiDl').setAttribute('download', libName(key));
   $('#aiUse').classList.toggle('hidden', i.src !== 'libreria/');
+  $('#aiEdit').classList.toggle('hidden', i.kind !== 'image');
   openM('mArch');
 }
 $('#aiUse').onclick = () => { const i = ARCH.sel; if (!i) return; closeM($('#mArch')); if (!LIB.items.some(x => x.key === i.key)) LIB.items.unshift({ ...i, name: libName(i.key) }); openUse(i.key); };
+$('#aiEdit').onclick = async () => { const i = ARCH.sel; if (!i) return; closeM($('#mArch')); let img = await libUrl(i.key); try { img = await urlToJpeg(img, 2048); } catch (e) { } openInFoto({ img, key: i.key, name: i.name }); };
 $('#aiDel').onclick = async () => {
   const i = ARCH.sel; if (!i) return;
   const warn = i.src === 'ciak/' ? ' È la copia di sicurezza di un ciak: se il link di RunPod è scaduto, il ciak non si potrà più rivedere.' : i.src === 'immagini/' ? ' Se è un master o una foto del Cast, la copia sul telefono resta.' : '';

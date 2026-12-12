@@ -1,6 +1,6 @@
 /* Ciak si gira — generatore di clip video via RunPod Public Endpoints */
 'use strict';
-const APP_VERSION = '3.0'; // deve coincidere con ?v= in index.html
+const APP_VERSION = '3.1'; // deve coincidere con ?v= in index.html
 
 const API = 'https://api.runpod.ai/v2';
 const $ = s => document.querySelector(s);
@@ -163,6 +163,7 @@ function go(view) {
   if (view === 'galleria') renderGallery();
   if (view === 'regista' && window.renderRegia) renderRegia();
   if (view === 'montaggio' && window.renderMontage) renderMontage();
+  if (view === 'foto' && window.renderFoto) renderFoto();
   window.scrollTo(0, 0);
 }
 $$('.tab').forEach(t => t.onclick = () => go(t.dataset.view));
@@ -326,7 +327,7 @@ function showStart() {
 function renderRefChars() {
   const box = $('#refChars');
   box.innerHTML = S.chars.map(c => `<button class="rc ${S.selChars.has(c.id) ? 'on' : ''}" data-id="${c.id}"><img src="${c.img}" alt="">${esc(c.name)}</button>`).join('')
-    + S.elems.filter(e => e.type !== 'composizione' || S.selElems.has(e.id)).map(e => `<button class="rc el ${S.selElems.has(e.id) ? 'on' : ''}" data-eid="${e.id}"><img src="${e.img}" alt="">${esc(e.name)}</button>`).join('');
+    + S.elems.filter(e => (e.type !== 'composizione' && e.type !== 'modifica') || S.selElems.has(e.id)).map(e => `<button class="rc el ${S.selElems.has(e.id) ? 'on' : ''}" data-eid="${e.id}"><img src="${e.img}" alt="">${esc(e.name)}</button>`).join('');
   box.querySelectorAll('[data-id]').forEach(b => b.onclick = () => {
     S.selChars.has(b.dataset.id) ? S.selChars.delete(b.dataset.id) : S.selChars.add(b.dataset.id); renderRefChars(); updateCost();
   });

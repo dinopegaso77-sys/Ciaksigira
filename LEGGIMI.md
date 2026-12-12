@@ -1,4 +1,4 @@
-# Ciak si gira — versione 3.0
+# Ciak si gira — versione 3.1
 
 App personale per creare ciak video con RunPod, montarli in piccoli film con un editor a tracce,
 dare loro una voce (anche la tua, clonata) e aggiungere i sottotitoli in italiano e inglese.
@@ -189,6 +189,22 @@ I file `webhook/` nell'archivio sono piccoli avvisi di servizio: "Svuota tempora
 - video: **Kling O1** nel Regista e in Crea manda fino a 10 immagini (fotogramma, pose da più angoli, look): è il modello più fedele ai personaggi
   (0,112 $ al secondo, video muto). In Crea il ciak di riferimento ora è facoltativo.
 I film già iniziati restano con il loro motore e i fotogrammi già approvati restano validi; nei film nuovi aggiungere pose non obbliga a rifare i fotogrammi.
+
+## 15. Scheda Foto — modifica immagini (versione 3.1)
+Nuova scheda **🖼 Foto** (sul telefono è nella barra in basso).
+1. **Foto**: scegli una foto dal telefono/PC, dal Cast o dall'archivio R2. Puoi aggiungere fino a 13 foto di riferimento
+   ("metti la giacca della foto 2", "aggiungi la persona della foto 3").
+2. **Cosa fare**: ✏️ Libera · 🧹 Togli · 🏞 Sfondo · 👕 Vestiti · 💡 Luce · 🔍 Migliora (fino a 4K) · ↔️ Allarga (nuovo formato) · 🔤 Scritte · 🎭 Stile · 🧩 Unisci.
+   "Mantieni identici volti e corpi" è attivo di base.
+3. **Modello**:
+   - Nano Banana Pro (Gemini 3 Pro Image), il più preciso: 0,14 $ (1K/2K), 0,24 $ (4K), fino a 14 foto;
+   - Nano Banana 2 (Gemini 3.1 Flash Image): 0,0875–0,175 $;
+   - Qwen Edit 2511: 0,02 $, ritocchi con volti stabili;
+   - Seedream 4: 0,027 $; Flux Kontext: 0,025 $; P-Image Edit: 0,01 $, il più economico.
+   Formato "come l'originale" o 1:1, 4:5, 3:2, 16:9, 9:16; 1 o 2 versioni per volta.
+Il risultato si confronta col cursore prima/dopo. "➡️ Continua da questa" ti fa modificare la nuova versione; le versioni restano in fila sotto l'immagine.
+Ogni risultato è salvato subito in R2 e in "Ultime modifiche". "💾 Salva nel Cast" lo mette nelle Composizioni,
+da dove puoi aggiungerlo alle foto di un personaggio. Anche dall'Archivio e dalla scheda di un elemento c'è "🖼 Modifica in Foto".
 
 ## Note
 - Non modificare l'endpoint di Fonica Infinity: gli endpoint di Ciak si gira sono separati.
